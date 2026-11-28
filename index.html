@@ -1,0 +1,759 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Make Minecraft — Isle of the Turning Sky</title>
+<style>
+  :root {
+    --ink: #1c1a17;
+    --paper: #f3e6c8;
+    --cream: #ffe9b8;
+    --sun: #ffb545;
+    --sun-deep: #e8752c;
+    --sky: #8fd3e8;
+    --night: #141a3a;
+    --night-soft: #2a3160;
+    --leaf: #6fbf4a;
+    --dirt: #9a6338;
+    --stone: #8a8f96;
+    --sand: #e8cf8a;
+    --wood: #a9773f;
+    --danger: #e6533f;
+    --ok: #7bdc8a;
+    --shadow: 0 6px 0 rgba(0, 0, 0, .28);
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0d1226;
+    color: var(--paper);
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button { font: inherit; }
+
+  #scene {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: crosshair;
+  }
+
+  .hidden { display: none !important; }
+
+  /* ---------- in-world atmosphere ---------- */
+  #vignette {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse at center, transparent 55%, rgba(8, 10, 22, .42) 100%);
+    transition: background .8s linear;
+    z-index: 2;
+  }
+  #vignette.night {
+    background:
+      radial-gradient(ellipse at center, transparent 35%, rgba(4, 6, 20, .78) 100%);
+  }
+  #damage-flash {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    z-index: 30;
+    background: radial-gradient(ellipse at center, rgba(230, 60, 40, .05) 30%, rgba(230, 40, 30, .62) 100%);
+    transition: opacity .12s ease-out;
+  }
+  #damage-flash.hit { opacity: 1; transition: none; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+
+  #topbar {
+    position: absolute;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 12px;
+    align-items: stretch;
+    width: min(760px, calc(100vw - 36px));
+    justify-content: center;
+  }
+
+  .pill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    background: rgba(18, 20, 28, .78);
+    border: 2px solid rgba(255, 233, 184, .22);
+    border-radius: 10px;
+    box-shadow: 0 3px 0 rgba(0, 0, 0, .3);
+    backdrop-filter: blur(4px);
+  }
+
+  #phase-pill {
+    min-width: 168px;
+    border-color: rgba(255, 181, 69, .55);
+    color: var(--cream);
+    transition: border-color .6s, background .6s;
+  }
+  #phase-pill.night {
+    border-color: rgba(126, 150, 255, .6);
+    background: rgba(12, 16, 40, .86);
+    color: #cdd8ff;
+  }
+  #phase-icon { font-size: 21px; line-height: 1; filter: drop-shadow(0 2px 0 rgba(0,0,0,.35)); }
+  #phase-text { font-weight: 700; letter-spacing: .16em; font-size: 12px; text-transform: uppercase; }
+  #phase-clock { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 18px; letter-spacing: .04em; }
+  .phase-track {
+    width: 54px;
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, .16);
+    overflow: hidden;
+  }
+  .phase-track > i {
+    display: block;
+    height: 100%;
+    width: 100%;
+    background: var(--sun);
+    transition: width .18s linear, background .6s;
+  }
+  #phase-pill.night .phase-track > i { background: #8ea2ff; }
+
+  #goal-pill {
+    flex: 1;
+    font-size: 12.5px;
+    letter-spacing: .02em;
+    color: #f7eed7;
+    line-height: 1.35;
+    max-width: 420px;
+    border-color: rgba(255, 255, 255, .14);
+  }
+  #goal-pill b { color: var(--sun); }
+  #goal-pill.beacon-ready { border-color: rgba(123, 220, 138, .65); }
+  #goal-pill.beacon-ready b { color: var(--ok); }
+
+  #health-block {
+    position: absolute;
+    left: 22px;
+    bottom: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 232px;
+    padding: 10px 12px 12px;
+    background: rgba(18, 20, 28, .72);
+    border: 2px solid rgba(255, 233, 184, .18);
+    border-radius: 10px;
+    backdrop-filter: blur(4px);
+  }
+  .label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    color: rgba(243, 230, 200, .66);
+  }
+  #health-track {
+    height: 13px;
+    border-radius: 3px;
+    background: rgba(0, 0, 0, .42);
+    box-shadow: inset 0 2px 0 rgba(0, 0, 0, .35);
+    overflow: hidden;
+  }
+  #health-fill {
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(180deg, #9be98e, #4fb45f);
+    transition: width .16s ease-out, background .3s;
+  }
+  #health-fill.low { background: linear-gradient(180deg, #ff9a76, #d8402c); }
+  #health-text { font-variant-numeric: tabular-nums; color: var(--cream); font-size: 12px; }
+  #health-block.hurt { animation: shake .24s ease-in-out; }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-4px); }
+    75% { transform: translateX(4px); }
+  }
+
+  /* resources */
+  #resources {
+    position: absolute;
+    right: 22px;
+    top: 80px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 190px;
+    padding: 10px;
+    background: rgba(18, 20, 28, .72);
+    border: 2px solid rgba(255, 233, 184, .18);
+    border-radius: 10px;
+    backdrop-filter: blur(4px);
+  }
+  #resources .label { margin-bottom: 2px; }
+  .res-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    padding: 2px 0;
+  }
+  .swatch {
+    width: 13px;
+    height: 13px;
+    border-radius: 2px;
+    flex: 0 0 auto;
+    box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .24), 0 0 0 1px rgba(0, 0, 0, .26);
+    image-rendering: pixelated;
+  }
+  .res-name { flex: 1; color: rgba(243, 230, 200, .82); letter-spacing: .03em; }
+  .res-count { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--cream); }
+  .res-count.flash { color: var(--ok); }
+
+  #beacon-recipe {
+    margin-top: 5px;
+    padding-top: 7px;
+    border-top: 1px dashed rgba(255, 233, 184, .22);
+    font-size: 11px;
+    line-height: 1.4;
+    color: rgba(243, 230, 200, .72);
+  }
+  #beacon-recipe b { color: var(--sun); }
+  #beacon-recipe.ready b { color: var(--ok); }
+
+  /* crosshair */
+  #crosshair {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 22px;
+    height: 22px;
+    transform: translate(-50%, -50%);
+    opacity: .92;
+  }
+  #crosshair::before, #crosshair::after {
+    content: "";
+    position: absolute;
+    background: rgba(255, 251, 238, .92);
+    box-shadow: 0 0 2px rgba(0, 0, 0, .85);
+  }
+  #crosshair::before { left: 50%; top: 2px; width: 2px; height: 18px; transform: translateX(-50%); }
+  #crosshair::after { top: 50%; left: 2px; height: 2px; width: 18px; transform: translateY(-50%); }
+  #crosshair.target::before, #crosshair.target::after { background: var(--sun); }
+
+  /* hotbar */
+  #hotbar {
+    position: absolute;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 7px;
+    padding: 8px;
+    background: rgba(15, 17, 24, .76);
+    border: 2px solid rgba(255, 233, 184, .2);
+    border-radius: 12px;
+    box-shadow: 0 5px 0 rgba(0, 0, 0, .28);
+    backdrop-filter: blur(4px);
+  }
+  .slot {
+    position: relative;
+    width: 54px;
+    height: 54px;
+    border-radius: 8px;
+    border: 2px solid rgba(255, 255, 255, .14);
+    background: rgba(255, 255, 255, .06);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform .1s, border-color .1s, background .1s;
+  }
+  .slot .cube {
+    width: 28px;
+    height: 28px;
+    border-radius: 3px;
+    box-shadow: inset 0 6px 0 rgba(255, 255, 255, .18), inset 0 -6px 0 rgba(0, 0, 0, .26), 0 2px 0 rgba(0, 0, 0, .25);
+  }
+  .slot .num {
+    position: absolute;
+    left: 5px;
+    top: 2px;
+    font-size: 10px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, .58);
+  }
+  .slot .key-hint {
+    position: absolute;
+    bottom: 2px;
+    font-size: 8.5px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, .52);
+    max-width: 48px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .slot .count {
+    position: absolute;
+    right: 4px;
+    top: 2px;
+    font-size: 11px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: #fff3d4;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .8);
+  }
+  .slot.beacon .count { font-size: 8px; letter-spacing: .06em; text-transform: uppercase; color: var(--ok); }
+  .slot.selected {
+    border-color: var(--sun);
+    background: rgba(255, 181, 69, .16);
+    transform: translateY(-4px);
+    box-shadow: 0 0 0 2px rgba(255, 181, 69, .22), 0 5px 0 rgba(0, 0, 0, .25);
+  }
+  .slot.locked { opacity: .45; }
+  .slot.locked .cube { filter: grayscale(.7); }
+  .slot.beacon { border-color: rgba(123, 220, 138, .35); }
+  .slot.beacon.ready { border-color: var(--ok); box-shadow: 0 0 12px rgba(123, 220, 138, .35); }
+  .slot.beacon .cube {
+    background:
+      linear-gradient(180deg, #eafff0 0 22%, #7ee6a1 22% 55%, #35b870 55% 100%);
+    box-shadow: inset 0 0 0 2px rgba(20, 60, 40, .35), 0 0 10px rgba(123, 230, 161, .5);
+  }
+
+  #hint {
+    position: absolute;
+    bottom: 96px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 11.5px;
+    letter-spacing: .1em;
+    color: rgba(255, 245, 220, .72);
+    text-transform: uppercase;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .8);
+    white-space: nowrap;
+  }
+
+  #toast {
+    position: absolute;
+    left: 50%;
+    top: 22%;
+    transform: translate(-50%, -6px);
+    padding: 8px 18px;
+    border-radius: 8px;
+    background: rgba(14, 16, 24, .84);
+    border: 1px solid rgba(255, 233, 184, .3);
+    color: var(--cream);
+    font-size: 13px;
+    letter-spacing: .04em;
+    opacity: 0;
+    transition: opacity .25s, transform .25s;
+    max-width: 70vw;
+    text-align: center;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  #toast.bad { border-color: rgba(230, 83, 63, .65); color: #ffd4cc; }
+  #toast.good { border-color: rgba(123, 220, 138, .65); color: #d8ffe0; }
+
+  /* ---------- screens ---------- */
+  .screen {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background:
+      radial-gradient(ellipse at 50% 118%, rgba(255, 148, 58, .35), transparent 55%),
+      linear-gradient(180deg, #101a3a 0%, #1d2b58 46%, #5b4a6e 78%, #b96a4b 100%);
+    overflow: auto;
+  }
+  .screen::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      radial-gradient(1.5px 1.5px at 12% 22%, rgba(255, 255, 255, .85), transparent 60%),
+      radial-gradient(1.5px 1.5px at 28% 12%, rgba(255, 255, 255, .6), transparent 60%),
+      radial-gradient(2px 2px at 67% 18%, rgba(255, 255, 255, .8), transparent 60%),
+      radial-gradient(1.5px 1.5px at 83% 33%, rgba(255, 255, 255, .55), transparent 60%),
+      radial-gradient(1.5px 1.5px at 44% 6%, rgba(255, 255, 255, .7), transparent 60%),
+      radial-gradient(1.5px 1.5px at 91% 9%, rgba(255, 255, 255, .5), transparent 60%);
+    opacity: .85;
+    pointer-events: none;
+  }
+  .screen.night-bg {
+    background:
+      radial-gradient(ellipse at 50% 118%, rgba(120, 70, 160, .32), transparent 55%),
+      linear-gradient(180deg, #070a1c 0%, #101632 46%, #241f45 78%, #3a2447 100%);
+  }
+
+  .panel {
+    position: relative;
+    width: min(880px, 100%);
+    padding: 34px 38px 30px;
+    background: rgba(20, 19, 24, .82);
+    border: 3px solid rgba(255, 233, 184, .24);
+    border-radius: 16px;
+    box-shadow: 0 10px 0 rgba(0, 0, 0, .3), 0 30px 80px rgba(0, 0, 0, .5);
+    backdrop-filter: blur(8px);
+    text-align: center;
+  }
+
+  .kicker {
+    font-size: 11px;
+    letter-spacing: .42em;
+    text-transform: uppercase;
+    color: var(--sun);
+    margin-bottom: 12px;
+  }
+
+  .logo {
+    margin: 0 auto 6px;
+    font-size: clamp(34px, 6.4vw, 66px);
+    line-height: .94;
+    letter-spacing: .02em;
+    font-weight: 900;
+    color: var(--cream);
+    text-transform: uppercase;
+    text-shadow:
+      0 4px 0 #b65a2a,
+      0 8px 0 #7d3520,
+      0 14px 26px rgba(0, 0, 0, .5);
+  }
+  .logo .flip {
+    display: inline-block;
+    color: var(--sun);
+    transform: rotate(-3deg) translateY(-2px);
+  }
+  .subtitle {
+    font-size: clamp(14px, 2vw, 18px);
+    color: #d9cbb1;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    margin: 8px 0 4px;
+  }
+  .subtitle b { color: #fff3d2; font-weight: 700; }
+  .tagline {
+    max-width: 610px;
+    margin: 12px auto 22px;
+    font-size: 14px;
+    line-height: 1.6;
+    color: #c9bda7;
+  }
+  .tagline em { color: var(--sun); font-style: normal; font-weight: 700; }
+
+  .how {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin: 0 0 24px;
+    text-align: left;
+  }
+  .how-card {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 10px 11px;
+    background: rgba(255, 255, 255, .045);
+    border: 1px solid rgba(255, 233, 184, .13);
+    border-radius: 9px;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: #cfc3ad;
+  }
+  .how-card b { color: #fff0ce; display: block; font-size: 12px; margin-bottom: 1px; letter-spacing: .03em; }
+  .key {
+    flex: 0 0 auto;
+    min-width: 26px;
+    padding: 3px 5px;
+    text-align: center;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    color: #2a2015;
+    background: #f0ddb4;
+    border-radius: 4px;
+    box-shadow: 0 2px 0 #a88a58;
+  }
+
+  .twist-note {
+    margin: 0 auto 24px;
+    max-width: 640px;
+    padding: 12px 16px;
+    border-left: 3px solid var(--sun);
+    border-right: 3px solid #8ea2ff;
+    border-radius: 8px;
+    background: linear-gradient(90deg, rgba(255, 181, 69, .12), rgba(142, 162, 255, .12));
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: #ddd0b8;
+    text-align: left;
+  }
+  .twist-note b { color: #fff1cd; }
+
+  .cta {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 30px;
+    border: 0;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #ffc766, #ef8b34);
+    color: #2a1a0c;
+    font-weight: 900;
+    font-size: 15px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    box-shadow: 0 5px 0 #a75120, 0 12px 24px rgba(0, 0, 0, .35);
+    transition: transform .08s, box-shadow .08s, filter .12s;
+  }
+  .cta:hover { filter: brightness(1.06); transform: translateY(-1px); }
+  .cta:active { transform: translateY(3px); box-shadow: 0 2px 0 #a75120; }
+  .cta.ghost {
+    background: rgba(255, 255, 255, .08);
+    color: var(--cream);
+    box-shadow: 0 4px 0 rgba(0, 0, 0, .3);
+    border: 1px solid rgba(255, 233, 184, .3);
+  }
+
+  .footer-note {
+    margin-top: 16px;
+    font-size: 11px;
+    color: rgba(220, 206, 180, .55);
+    letter-spacing: .06em;
+  }
+  .footer-note kbd {
+    font-family: inherit;
+    background: rgba(255, 255, 255, .1);
+    border: 1px solid rgba(255, 255, 255, .16);
+    border-radius: 3px;
+    padding: 1px 5px;
+  }
+
+  /* end screens */
+  .end-icon {
+    width: 74px;
+    height: 74px;
+    margin: 0 auto 14px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 36px;
+    background: rgba(255, 255, 255, .08);
+    border: 2px solid rgba(255, 255, 255, .14);
+    box-shadow: 0 6px 0 rgba(0, 0, 0, .25);
+  }
+  .end-icon.win { border-color: rgba(123, 220, 138, .6); background: rgba(123, 220, 138, .12); box-shadow: 0 0 30px rgba(123, 220, 138, .25); }
+  .end-icon.lose { border-color: rgba(230, 83, 63, .6); background: rgba(230, 83, 63, .12); }
+  .end-title {
+    font-size: clamp(30px, 5vw, 48px);
+    margin: 0 0 6px;
+    letter-spacing: .02em;
+    text-transform: uppercase;
+    font-weight: 900;
+    color: var(--cream);
+    text-shadow: 0 4px 0 rgba(0, 0, 0, .3);
+  }
+  .end-title.win { color: #c6ffd3; }
+  .end-title.lose { color: #ffbfb4; }
+  .end-sub {
+    color: #c7bba4;
+    font-size: 13.5px;
+    line-height: 1.6;
+    max-width: 540px;
+    margin: 0 auto 20px;
+  }
+  .stats {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+  }
+  .stat {
+    min-width: 116px;
+    padding: 9px 14px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .05);
+    border: 1px solid rgba(255, 233, 184, .13);
+  }
+  .stat .v { font-size: 20px; font-weight: 800; color: var(--cream); font-variant-numeric: tabular-nums; }
+  .stat .k { font-size: 9.5px; letter-spacing: .18em; text-transform: uppercase; color: rgba(243, 230, 200, .55); margin-top: 2px; }
+  .end-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+  /* pause */
+  #screen-pause { background: rgba(8, 10, 18, .55); backdrop-filter: blur(3px); z-index: 35; }
+  #screen-pause .panel { max-width: 480px; padding: 28px 30px; }
+  #screen-pause .end-title { font-size: 30px; }
+
+  #loading-note {
+    position: fixed;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    z-index: 50;
+    font-size: 11px;
+    letter-spacing: .08em;
+    color: rgba(255, 233, 184, .55);
+    pointer-events: none;
+  }
+
+  @media (max-width: 720px) {
+    #resources { top: auto; bottom: 104px; right: 12px; width: 158px; }
+    #health-block { width: 190px; left: 12px; bottom: 18px; }
+    .how { grid-template-columns: repeat(2, 1fr); }
+    #goal-pill { display: none; }
+    .slot { width: 44px; height: 44px; }
+    .slot .cube { width: 23px; height: 23px; }
+  }
+</style>
+<script type="importmap">
+  { "imports": { "three": "./vendor/three.module.js" } }
+</script>
+</head>
+<body>
+<canvas id="scene" aria-label="A voxel island of grass, stone, trees and sand under a sky that turns"></canvas>
+
+<div id="vignette"></div>
+<div id="damage-flash"></div>
+
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <div class="pill" id="phase-pill">
+      <span id="phase-icon">☀</span>
+      <div>
+        <div id="phase-text">Daylight</div>
+        <div id="phase-clock">0:60</div>
+      </div>
+      <div class="phase-track"><i id="phase-fill"></i></div>
+    </div>
+    <div class="pill" id="goal-pill">
+      Raise a <b>beacon</b> on the island's summit. Gather <b>12 stone</b>, <b>6 wood</b>, <b>4 sand</b>, then select slot 7 and build at the peak.
+    </div>
+  </div>
+
+  <div id="resources">
+    <div class="label"><span>Satchel</span><span>mined</span></div>
+    <div class="res-row"><span class="swatch" style="background:linear-gradient(180deg,#77c952 0 30%,#8d5b33 30%)"></span><span class="res-name">Stone</span><span class="res-count" id="res-stone">0</span></div>
+    <div class="res-row"><span class="swatch" style="background:linear-gradient(180deg,#b98547 0 34%,#79512b 34%)"></span><span class="res-name">Wood</span><span class="res-count" id="res-wood">0</span></div>
+    <div class="res-row"><span class="swatch" style="background:linear-gradient(180deg,#efd99a,#cdb373)"></span><span class="res-name">Sand</span><span class="res-count" id="res-sand">0</span></div>
+    <div class="res-row"><span class="swatch" style="background:linear-gradient(180deg,#8a8f96,#60656d)"></span><span class="res-name">Blocks placed</span><span class="res-count" id="res-placed">0</span></div>
+    <div id="beacon-recipe">Beacon costs <b id="cost-stone">12</b> stone, <b id="cost-wood">6</b> wood, <b id="cost-sand">4</b> sand.</div>
+  </div>
+
+  <div id="health-block">
+    <div class="label"><span>Vitality</span><span id="health-text">100 / 100</span></div>
+    <div id="health-track"><div id="health-fill"></div></div>
+  </div>
+
+  <div id="crosshair"></div>
+  <div id="hint">Break with LMB · Build with RMB · 1–7 select</div>
+  <div id="hotbar"></div>
+  <div id="toast"></div>
+</div>
+
+<!-- start screen -->
+<div class="screen" id="screen-start">
+  <div class="panel">
+    <div class="kicker">A voxel survival tale</div>
+    <h1 class="logo">Make<br><span class="flip">Mine</span>craft</h1>
+    <div class="subtitle">Isle of the <b>Turning Sky</b> — with a twist</div>
+    <p class="tagline">
+      Marooned on a floating island, you mine, build and climb toward its summit.
+      Every <em>60 seconds</em> the world flips from day to night — and the night is not empty.
+      Gather what the island gives you, survive the dark, and raise a <em>beacon</em> on the peak to signal for rescue.
+    </p>
+
+    <div class="how">
+      <div class="how-card"><span class="key">WASD</span><div><b>Walk &amp; swim</b>Move around the island; Space jumps.</div></div>
+      <div class="how-card"><span class="key">MOUSE</span><div><b>Look around</b>Click the world to lock the pointer. Esc releases it.</div></div>
+      <div class="how-card"><span class="key">LMB</span><div><b>Break a block</b>Mine stone, wood, sand and more into your satchel.</div></div>
+      <div class="how-card"><span class="key">RMB</span><div><b>Place a block</b>Build bridges, shelters and stairs to the peak.</div></div>
+      <div class="how-card"><span class="key">1–7</span><div><b>Choose a block</b>Six materials, plus the beacon in slot 7.</div></div>
+      <div class="how-card"><span class="key">60s</span><div><b>Survive the flip</b>At night, cube wraiths spawn and chase you. Don't let them touch you.</div></div>
+    </div>
+
+    <div class="twist-note">
+      <b>The twist:</b> the island does not turn beneath the sun — the sky turns around the island.
+      Daylight is for gathering and building. Nightfall raises the wraiths, and every block you place is a wall
+      between you and them. The beacon needs stone, wood and sand: the island's three rings, in one offering.
+    </div>
+
+    <button class="cta" id="btn-start">Enter the island</button>
+    <div class="footer-note">Click once to capture the mouse · <kbd>Esc</kbd> pauses · your best rescue time is remembered</div>
+  </div>
+</div>
+
+<!-- pause screen -->
+<div class="screen hidden" id="screen-pause">
+  <div class="panel">
+    <div class="kicker">Pointer released</div>
+    <h2 class="end-title">Paused</h2>
+    <p class="end-sub">The island waits. The clock only runs while you're playing.</p>
+    <div class="end-actions">
+      <button class="cta" id="btn-resume">Resume</button>
+      <button class="cta ghost" id="btn-pause-restart">New island</button>
+    </div>
+  </div>
+</div>
+
+<!-- lose screen -->
+<div class="screen hidden night-bg" id="screen-lose">
+  <div class="panel">
+    <div class="end-icon lose">✖</div>
+    <h2 class="end-title lose">The wraiths got you</h2>
+    <p class="end-sub" id="lose-text">Night took the island. Your beacon was left unlit.</p>
+    <div class="stats" id="lose-stats"></div>
+    <div class="end-actions">
+      <button class="cta" id="btn-retry">Wander again</button>
+    </div>
+    <div class="footer-note">Tip: place blocks behind you as you run — wraiths cannot climb a wall you built.</div>
+  </div>
+</div>
+
+<!-- win screen -->
+<div class="screen hidden" id="screen-win">
+  <div class="panel">
+    <div class="end-icon win">✦</div>
+    <h2 class="end-title win">Beacon lit</h2>
+    <p class="end-sub" id="win-text">A pillar of light cuts through the turning sky. Somewhere beyond the fog, a ship changes course.</p>
+    <div class="stats" id="win-stats"></div>
+    <div class="end-actions">
+      <button class="cta" id="btn-again">Sail back in</button>
+    </div>
+    <div class="footer-note">The island resets with a new shape each time you return.</div>
+  </div>
+</div>
+
+<div id="loading-note">loading the island…</div>
+
+<script type="module" src="./main.ts"></script>
+<script>
+  // If the CDN or the module server is unavailable, say so on the start screen instead of
+  // leaving a blank sky.
+  window.addEventListener('error', function (event) {
+    var note = document.getElementById('loading-note');
+    if (note) note.textContent = 'Could not load game code: ' + (event.message || 'unknown error');
+  });
+</script>
+</body>
+</html>
